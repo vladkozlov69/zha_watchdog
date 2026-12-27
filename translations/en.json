@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up ZHA Watchdog",
+        "description": "Configure the ZHA Watchdog sensor that monitors ZHA device last-seen timestamps.",
+        "data": {
+          "max_delay": "Maximum delay (minutes)",
+          "device_delay": "Per-device delays (YAML mapping)"
+        }
+      }
+    },
+    "error": {
+      "invalid_device_delay": "device_delay must be a YAML mapping of device identifier/name to positive minutes, e.g. {\"Kitchen Sensor\": 360}"
+    },
+    "abort": {
+      "already_configured": "ZHA Watchdog is already configured. Only a single instance is supported.",
+      "invalid_device_delay": "The legacy YAML device_delay configuration is invalid and could not be imported."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ZHA Watchdog options",
+        "description": "Update the ZHA Watchdog configuration. Changes apply to the running sensor immediately.",
+        "data": {
+          "max_delay": "Maximum delay (minutes)",
+          "device_delay": "Per-device delays (YAML mapping)"
+        }
+      }
+    },
+    "error": {
+      "invalid_device_delay": "device_delay must be a YAML mapping of device identifier/name to positive minutes, e.g. {\"Kitchen Sensor\": 360}"
+    }
+  }
+}

@@ -5,8 +5,8 @@
   "issue_tracker": "https://github.com/vladkozlov69/zha_watchdog/issues",
   "requirements": [],
   "codeowners": ["@vladkozlov69"],
-  "config_flow": false,
+  "config_flow": true,
   "iot_class": "local_polling",
   "after_dependencies": ["zha"],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

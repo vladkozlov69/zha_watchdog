@@ -8,21 +8,32 @@ Place this component in `custom_components/zha_watchdog` (for example, as a git 
 
 ## Configuration
 
-Add the sensor platform in your Home Assistant configuration (for example in `sensors.yaml`):
+ZHA Watchdog is configured through the Home Assistant UI:
 
-```yaml
-- platform: zha_watchdog
-  max_delay: 190  # minutes (default: 120)
-  device_delay:
-    Bathroom Water Sink: 360
-    Kitchen Water Sink: 360
-    "00:11:22:33:44:55:66:77": 720
-```
+1. Go to **Settings → Devices & Services**.
+2. Select the **Integrations** tab.
+3. Add **ZHA Watchdog** (or click **Configure** on an existing entry).
+4. Set **Max delay** (minutes, default `120`) and optionally **Device delay** — a YAML mapping of device identifier/name to a device-specific delay in minutes, e.g.:
 
-- `max_delay` (optional, default `120`): maximum allowed delay in minutes before a non-coordinator device is considered overdue.
-- `device_delay` (optional): mapping of device identifier/name to a device-specific delay in minutes. Matching is attempted against IEEE, user-given name, device name, and generated display name; prefer stable identifiers (IEEE) where possible.
+   ```yaml
+   Bathroom Water Sink: 360
+   "00:11:22:33:44:55:66:77": 720
+   ```
 
-The existing `sensor:` platform YAML format is preserved for compatibility.
+   Matching is attempted against IEEE, user-given name, device name, and generated display name; prefer stable identifiers (IEEE) where possible.
+
+5. Click **Submit**. The `sensor.zha_watchdog` entity is created automatically.
+
+To change settings later, select the integration in **Settings → Devices & Services → Integrations** and click **Configure** (options flow). Changes apply to the running sensor without restarting Home Assistant.
+
+### Migration from YAML
+
+If you previously configured ZHA Watchdog in YAML (the `- platform: zha_watchdog` block in `sensors.yaml` / `configuration.yaml`), you can import those values through the UI:
+
+1. Start or reload Home Assistant while the YAML platform is still configured. ZHA Watchdog imports those values into a config entry automatically.
+2. Go to **Settings → Devices & Services → Integrations** and confirm the **ZHA Watchdog** entry and its **Max delay** and **Device delay** values.
+
+The YAML block in `sensors.yaml` is intentionally left in place so you can compare values during migration. While a config entry exists, the YAML block is ignored — the config entry is the only source of configuration, and changing it through the options flow also changes what the sensor uses. Once you have confirmed the UI configuration works, you may remove the YAML block from `sensors.yaml`.
 
 ## Behavior
 
@@ -38,7 +49,7 @@ The existing `sensor:` platform YAML format is preserved for compatibility.
 
 ## Reload without restart
 
-After editing YAML configuration, reload the watchdog without restarting Home Assistant by calling the `zha_watchdog.reload` service (Developer Tools → Services). The service re-reads the `zha_watchdog` sensor platform configuration from `sensors.yaml` / `configuration.yaml` (best effort for common include layouts) and reapplies `max_delay`/`device_delay` to the running entity.
+Call the `zha_watchdog.reload` service (Developer Tools → Services) to reapply `max_delay`/`device_delay` to the running entity without restarting Home Assistant. When the integration is configured through the UI, it reapplies the config entry options; otherwise it re-reads the legacy YAML platform configuration. With UI configuration, use the options flow (Configure on the integration) to change settings.
 
 ## Notes
 
