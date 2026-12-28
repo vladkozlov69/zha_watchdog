@@ -8,6 +8,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant import config_entries, data_entry_flow
@@ -28,7 +29,7 @@ async def test_user_step_creates_entry(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_MAX_DELAY: 190, CONF_DEVICE_DELAY: '{"Kitchen Sensor": 360}'},
+        {CONF_MAX_DELAY: 190, CONF_DEVICE_DELAY: {"Kitchen Sensor": 360}},
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["title"] == "ZHA Watchdog"
@@ -38,6 +39,19 @@ async def test_user_step_creates_entry(hass: HomeAssistant) -> None:
     }
 
 
+async def test_user_step_accepts_yaml_mapping_string(hass: HomeAssistant) -> None:
+    """Test the device_delay field still accepts a YAML mapping string."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_MAX_DELAY: 190, CONF_DEVICE_DELAY: "Kitchen Sensor: 360"},
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_DEVICE_DELAY] == {"Kitchen Sensor": 360}
+
+
 async def test_user_step_defaults(hass: HomeAssistant) -> None:
     """Test the user step applies defaults when device_delay is empty."""
     result = await hass.config_entries.flow.async_init(
@@ -45,7 +59,7 @@ async def test_user_step_defaults(hass: HomeAssistant) -> None:
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: ""},
+        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: {}},
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"] == {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: {}}
@@ -73,7 +87,7 @@ async def test_user_step_non_positive_delay(hass: HomeAssistant) -> None:
     with pytest.raises(data_entry_flow.InvalidData):
         await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {CONF_MAX_DELAY: 0, CONF_DEVICE_DELAY: ""},
+            {CONF_MAX_DELAY: 0, CONF_DEVICE_DELAY: {}},
         )
 
 
@@ -84,7 +98,7 @@ async def test_unique_id_prevents_duplicate_entries(hass: HomeAssistant) -> None
     )
     await hass.config_entries.flow.async_configure(
         hass.config_entries.flow.async_progress()[0]["flow_id"],
-        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: ""},
+        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: {}},
     )
 
     result = await hass.config_entries.flow.async_init(
@@ -92,7 +106,7 @@ async def test_unique_id_prevents_duplicate_entries(hass: HomeAssistant) -> None
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: ""},
+        {CONF_MAX_DELAY: 120, CONF_DEVICE_DELAY: {}},
     )
     assert result["type"] == FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -115,7 +129,7 @@ async def test_options_flow_updates_entry(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_MAX_DELAY: 300, CONF_DEVICE_DELAY: '{"Hall Sensor": 720}'},
+        {CONF_MAX_DELAY: 300, CONF_DEVICE_DELAY: {"Hall Sensor": 720}},
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options == {
@@ -123,6 +137,29 @@ async def test_options_flow_updates_entry(hass: HomeAssistant) -> None:
         CONF_DEVICE_DELAY: {"Hall Sensor": 720},
     }
     assert entry.data == {CONF_MAX_DELAY: 120}
+
+
+async def test_options_flow_form_keeps_device_delay_mapping(
+    hass: HomeAssistant,
+) -> None:
+    """Test the options form suggests the mapping as an object, not a joined string."""
+    device_delay = {"Bathroom Water Sink": 360, "Kitchen Water Sink": 360}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ZHA Watchdog",
+        data={CONF_MAX_DELAY: 190, CONF_DEVICE_DELAY: device_delay},
+        unique_id=DOMAIN,
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    markers = {
+        marker.schema: marker
+        for marker in result["data_schema"].schema
+        if isinstance(marker, vol.Marker)
+    }
+
+    assert markers[CONF_DEVICE_DELAY].description == {"suggested_value": device_delay}
 
 
 async def test_options_flow_invalid_device_delay(hass: HomeAssistant) -> None:
@@ -160,7 +197,7 @@ async def test_options_flow_keeps_defaults(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_MAX_DELAY: DEFAULT_MAX_DELAY, CONF_DEVICE_DELAY: ""},
+        {CONF_MAX_DELAY: DEFAULT_MAX_DELAY, CONF_DEVICE_DELAY: {}},
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options == {CONF_MAX_DELAY: DEFAULT_MAX_DELAY, CONF_DEVICE_DELAY: {}}

@@ -13,6 +13,7 @@ import yaml
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 
 from .const import (
     CONF_DEVICE_DELAY,
@@ -28,7 +29,7 @@ DATA_SCHEMA = vol.Schema(
         vol.Required(CONF_MAX_DELAY, default=DEFAULT_MAX_DELAY): vol.All(
             vol.Coerce(int), vol.Range(min=1)
         ),
-        vol.Optional(CONF_DEVICE_DELAY, default=""): str,
+        vol.Optional(CONF_DEVICE_DELAY, default={}): selector.ObjectSelector(),
     }
 )
 
@@ -140,11 +141,6 @@ class ZhaWatchdogOptionsFlow(config_entries.OptionsFlow):
                 )
         current_config = {**self.config_entry.data, **self.config_entry.options}
         current_delay = current_config.get(CONF_DEVICE_DELAY, {})
-        device_delay_str = (
-            yaml.safe_dump(current_delay, default_flow_style=False, sort_keys=False).strip()
-            if isinstance(current_delay, dict) and current_delay
-            else ""
-        )
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
@@ -153,7 +149,7 @@ class ZhaWatchdogOptionsFlow(config_entries.OptionsFlow):
                     CONF_MAX_DELAY: current_config.get(
                         CONF_MAX_DELAY, DEFAULT_MAX_DELAY
                     ),
-                    CONF_DEVICE_DELAY: device_delay_str,
+                    CONF_DEVICE_DELAY: current_delay if isinstance(current_delay, dict) else {},
                 },
             ),
             errors=errors,

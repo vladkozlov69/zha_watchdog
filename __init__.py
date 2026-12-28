@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 
 try:
@@ -150,20 +150,26 @@ def _register_reload_service(hass: HomeAssistant) -> None:
         hass.services.async_register(DOMAIN, SERVICE_RELOAD, _handle_reload)
 
 
-async def _async_import_legacy_yaml_config(
+@callback
+def _async_import_legacy_yaml_config(
     hass: HomeAssistant, config: dict[str, Any]
 ) -> None:
-    """Import the legacy YAML platform configuration into a config entry."""
+    """Schedule import of the legacy YAML platform configuration into a config entry."""
     platform_config = _find_platform_config_from_loaded(config)
     if platform_config is None or _first_config_entry(hass) is not None:
         return
-    await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": SOURCE_IMPORT},
-        data={
-            CONF_MAX_DELAY: platform_config.get(CONF_MAX_DELAY, DEFAULT_MAX_DELAY),
-            CONF_DEVICE_DELAY: platform_config.get(CONF_DEVICE_DELAY, {}),
-        },
+    # The import flow sets up the new entry, which needs this integration setup
+    # to finish first, so it must not be awaited from async_setup.
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": SOURCE_IMPORT},
+            data={
+                CONF_MAX_DELAY: platform_config.get(CONF_MAX_DELAY, DEFAULT_MAX_DELAY),
+                CONF_DEVICE_DELAY: platform_config.get(CONF_DEVICE_DELAY, {}),
+            },
+        ),
+        name="zha_watchdog YAML import flow",
     )
 
 
@@ -171,7 +177,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up the ZHA Watchdog integration domain."""
     hass.data.setdefault(DOMAIN, {})
     _register_reload_service(hass)
-    await _async_import_legacy_yaml_config(hass, config)
+    _async_import_legacy_yaml_config(hass, config)
     return True
 
 

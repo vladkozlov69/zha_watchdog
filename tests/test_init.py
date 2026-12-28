@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -13,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 from zha_watchdog import async_setup as async_setup_domain
 from zha_watchdog.const import (
@@ -136,5 +138,30 @@ async def test_legacy_yaml_config_is_imported_from_async_setup(hass: HomeAssista
         CONF_MAX_DELAY: 190,
         CONF_DEVICE_DELAY: {"Kitchen Sensor": 360},
     }
+    assert entries[0].state is ConfigEntryState.LOADED
+    assert ZHA_WD_SENSOR in hass.data[DOMAIN]
+
+
+async def test_legacy_yaml_import_completes_during_domain_setup(
+    hass: HomeAssistant,
+) -> None:
+    """Test YAML import does not deadlock the integration setup."""
+    config = {
+        "sensor": [
+            {
+                "platform": DOMAIN,
+                CONF_MAX_DELAY: 190,
+                CONF_DEVICE_DELAY: {"Kitchen Sensor": 360},
+            }
+        ]
+    }
+
+    assert await asyncio.wait_for(
+        async_setup_component(hass, DOMAIN, config), timeout=10
+    )
+    await hass.async_block_till_done()
+
+    entries = hass.config_entries.async_entries(DOMAIN)
+    assert len(entries) == 1
     assert entries[0].state is ConfigEntryState.LOADED
     assert ZHA_WD_SENSOR in hass.data[DOMAIN]
