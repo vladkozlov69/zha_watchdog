@@ -8,7 +8,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 
 try:
@@ -21,9 +22,19 @@ try:
 except Exception:  # noqa: BLE001
     async_register_admin_service = None  # type: ignore[assignment]
 
-from .const import DOMAIN, SERVICE_RELOAD, ZHA_WD_SENSOR
+from .const import (
+    CONF_DEVICE_DELAY,
+    CONF_MAX_DELAY,
+    DEFAULT_MAX_DELAY,
+    DOMAIN,
+    SERVICE_RELOAD,
+    ZHA_WD_SENSOR,
+)
+from .sensor import _normalize_config
 
 _LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = ["sensor"]
 
 if hasattr(cv, "config_entry_only_config_schema"):
     CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -97,6 +108,13 @@ async def async_get_updated_platform_config(
     return fallback
 
 
+def _first_config_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    """Return the single ZHA Watchdog config entry, if configured."""
+    return next(
+        iter(hass.config_entries.async_entries(DOMAIN, include_disabled=True)), None
+    )
+
+
 def _register_reload_service(hass: HomeAssistant) -> None:
     """Register the zha_watchdog.reload service if not already present."""
     if hass.services.has_service(DOMAIN, SERVICE_RELOAD):
@@ -108,8 +126,11 @@ def _register_reload_service(hass: HomeAssistant) -> None:
         if sensor_entity is None:
             _LOGGER.warning("ZHA Watchdog reload requested but sensor is not set up")
             return
-        fallback = domain_data.get("platform_config")
-        new_config = await async_get_updated_platform_config(hass, fallback=fallback)
+        if (entry := _first_config_entry(hass)) is not None:
+            new_config = {**entry.data, **entry.options}
+        else:
+            fallback = domain_data.get("platform_config")
+            new_config = await async_get_updated_platform_config(hass, fallback=fallback)
         if new_config is None:
             _LOGGER.warning(
                 "ZHA Watchdog reload could not find updated YAML config; keeping current config"
@@ -129,8 +150,67 @@ def _register_reload_service(hass: HomeAssistant) -> None:
         hass.services.async_register(DOMAIN, SERVICE_RELOAD, _handle_reload)
 
 
+@callback
+def _async_import_legacy_yaml_config(
+    hass: HomeAssistant, config: dict[str, Any]
+) -> None:
+    """Schedule import of the legacy YAML platform configuration into a config entry."""
+    platform_config = _find_platform_config_from_loaded(config)
+    if platform_config is None or _first_config_entry(hass) is not None:
+        return
+    # The import flow sets up the new entry, which needs this integration setup
+    # to finish first, so it must not be awaited from async_setup.
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": SOURCE_IMPORT},
+            data={
+                CONF_MAX_DELAY: platform_config.get(CONF_MAX_DELAY, DEFAULT_MAX_DELAY),
+                CONF_DEVICE_DELAY: platform_config.get(CONF_DEVICE_DELAY, {}),
+            },
+        ),
+        name="zha_watchdog YAML import flow",
+    )
+
+
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up the ZHA Watchdog integration domain."""
     hass.data.setdefault(DOMAIN, {})
     _register_reload_service(hass)
+    _async_import_legacy_yaml_config(hass, config)
     return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up ZHA Watchdog from a config entry."""
+    hass.data.setdefault(DOMAIN, {})
+    _register_reload_service(hass)
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    _LOGGER.debug("ZHA Watchdog config entry set up: %s", entry.entry_id)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload ZHA Watchdog config entry."""
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
+    domain_data = hass.data.get(DOMAIN, {})
+    domain_data.pop(ZHA_WD_SENSOR, None)
+    domain_data.pop("platform_config", None)
+    return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Apply updated options to the running sensor without entity flicker."""
+    domain_data = hass.data.get(DOMAIN, {})
+    sensor_entity = domain_data.get(ZHA_WD_SENSOR)
+    if sensor_entity is None:
+        _LOGGER.debug("ZHA Watchdog options updated but sensor is not set up")
+        return
+    merged = {**entry.data, **entry.options}
+    normalized = _normalize_config(merged)
+    domain_data["platform_config"] = normalized
+    await sensor_entity.async_apply_platform_config(normalized)

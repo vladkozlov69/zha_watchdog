@@ -12,6 +12,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.sensor import PLATFORM_SCHEMA
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity import Entity
@@ -109,7 +110,31 @@ async def async_setup_platform(
     async_add_entities: AddEntitiesCallback,
     discovery_info: dict[str, Any] | None = None,
 ) -> None:
-    """Set up the ZHA Watchdog sensor."""
+    """Set up the ZHA Watchdog sensor from YAML (legacy)."""
+    if hass.config_entries.async_entries(DOMAIN, include_disabled=True):
+        _LOGGER.debug(
+            "ZHA Watchdog config entry exists; ignoring legacy YAML platform configuration"
+        )
+        return
+    await _async_setup_sensor(hass, config, async_add_entities)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the ZHA Watchdog sensor from a config entry."""
+    config = {**entry.data, **entry.options}
+    await _async_setup_sensor(hass, config, async_add_entities)
+
+
+async def _async_setup_sensor(
+    hass: HomeAssistant,
+    config: dict[str, Any],
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Shared setup for the ZHA Watchdog sensor."""
     domain_data = hass.data.setdefault(DOMAIN, {})
     normalized = _normalize_config(config)
     domain_data["platform_config"] = normalized
@@ -120,7 +145,7 @@ async def async_setup_platform(
 
         _register_reload_service(hass)
     except Exception:  # noqa: BLE001
-        _LOGGER.debug("Could not register zha_watchdog reload service from platform setup")
+        _LOGGER.debug("Could not register zha_watchdog reload service from sensor setup")
 
     existing = domain_data.get(ZHA_WD_SENSOR)
     if existing is not None:

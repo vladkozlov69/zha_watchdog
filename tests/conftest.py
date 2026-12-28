@@ -11,6 +11,7 @@ import sys
 import types
 
 import pytest
+from homeassistant import loader
 
 
 INTEGRATION_ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +52,9 @@ sys.modules[f"custom_components.{PACKAGE_NAME}"] = sys.modules[PACKAGE_NAME]
 @pytest.fixture(autouse=True)
 def _reset_zha_watchdog_domain_data(hass):
     """Ensure a clean domain data container for each test."""
+    hass.config.config_dir = str(INTEGRATION_ROOT.parents[1])
+    hass.data.pop(loader.DATA_CUSTOM_COMPONENTS, None)
+    hass.data[loader.DATA_INTEGRATIONS] = {}
     hass.data.setdefault(PACKAGE_NAME, {})
     hass.data[PACKAGE_NAME].clear()
     yield
